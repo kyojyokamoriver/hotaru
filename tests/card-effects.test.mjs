@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {CardEffects,swipeIntent} from '../dist/card-effects.js';
+import {freshJourney,useCard,advanceWalking,restoreJourney,eligibleToFinish} from '../dist/journey.js';
+import {callMate} from '../dist/roles.js';
+const e=new CardEffects();assert.equal(e.speed,1);e.use('snail');assert.equal(e.speed,1.5);e.tick(9.9);assert.equal(e.speed,1.5);e.tick(.2);assert.equal(e.speed,1);
+e.use('shade');const s=freshJourney();assert(e.automatic);if(e.tick(.1))callMate(60,s.followers);assert.equal(s.followers.length,1);for(let i=0;i<9;i++)if(e.tick(.4))callMate(60,s.followers);assert.equal(s.followers.length,1,'auto call does not duplicate a mate');e.tick(10);assert(!e.automatic,'lights restore and automatic calling ends');
+e.use('snail');advanceWalking(s,10,14);assert.equal(s.distance,10,'physical distance must not inherit the boost');s.distance=2099;s.followers=[0];assert(!eligibleToFinish(s,false));e.reset();assert.equal(e.speed,1);assert(!e.automatic);
+assert.equal(swipeIntent(4,-70),'use');assert.equal(swipeIntent(-60,4),'next');assert.equal(swipeIntent(60,4),'previous');assert.equal(swipeIntent(5,-5),'tap');assert.notEqual(swipeIntent(80,-60),'use','diagonal carousel selection cannot accidentally spend a card');
+const migrated=restoreJourney({...freshJourney(),hand:['water','observe'],discovered:['water']});assert.deepEqual(migrated.hand,['snail','leaf','shade']);assert.equal(useCard(s,0,-1,false).ok,true,'snail has no pollution prerequisite');
+console.log('PASS: timed boost, automatic recruitment expiry, no duplicates, real distance, swipe disambiguation and old-hand migration');

@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {ResultHistory,rankRecords,addPlayTime,formatSeconds,formatStopwatch,resultText,xShareUrl} from '../dist/result-records.js';
+import {freshJourney,restoreJourney} from '../dist/journey.js';
+const store=new Map(),storage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+const run=(id,followers,seconds,mode='preview')=>({id,win:true,followers,seconds,mode,at:1000,distance:2100});
+const history=new ResultHistory(storage);history.add(run('a',4,50));history.add(run('b',5,70));history.add(run('c',4,30));history.add(run('walk',8,800,'camera'));
+assert.deepEqual(history.list('preview').map(r=>r.id),['b','c','a'],'more companions rank first, then faster clears');assert.equal(history.list('camera').length,1,'walking and stick records stay separate');history.add(run('a',4,40));assert.equal(history.list('preview').length,3,'reopening a result cannot duplicate it');assert.equal(new ResultHistory(storage).list('preview').length,3,'records survive reload');assert.equal(history.add({...run('lost',0,10),win:false}),null,'failed runs are not recorded as clears');assert.equal(history.rank({...run('a',4,40),win:false}),null);assert.deepEqual(rankRecords([{id:'broken',mode:'preview',win:true,seconds:-2,followers:40}], 'preview'),[]);
+assert.equal(addPlayTime(10,2,false),10,'menus and permission dialogs do not count');assert.equal(addPlayTime(10,2,true),12);assert.equal(addPlayTime(10,-1,true),10);assert.equal(formatSeconds(32.47),'32.5秒');
+assert.equal(formatStopwatch(0),'00:00');assert.equal(formatStopwatch(65.8),'01:05');assert.equal(formatStopwatch(2100),'35:00');
+const text=resultText({...run('x',6,32.4),rank:1});assert(text.includes('32.4秒')&&text.includes('6/14匹')&&text.includes('1位'));const url=new URL(xShareUrl({...run('x',6,32.4),rank:1},'https://example.com/'));assert.equal(url.searchParams.get('text'),text);assert.equal(url.searchParams.get('url'),'https://example.com/');
+const fresh=freshJourney();assert.equal(fresh.playSeconds,0);fresh.playSeconds=21.5;assert.equal(restoreJourney(JSON.parse(JSON.stringify(fresh))).playSeconds,21.5);const legacy={...fresh};delete legacy.playSeconds;assert.equal(restoreJourney(legacy).timingComplete,false,'old partial journeys cannot become artificially fast ranking records');
+console.log('PASS: mode-separated ranking, deduplication, persistence, timing pauses, legacy fairness and share text/URL');

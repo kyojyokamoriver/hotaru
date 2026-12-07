@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import * as THREE from '../dist/three.module.js';
+import {createTenriScenery} from '../dist/tenri-scenery.js';
+import {freshJourney,collectAt,restoreJourney,useCard} from '../dist/journey.js';
+import {folderStacks,nextStack,drawerIntent} from '../dist/card-folder.js';
+import {createRiverWater,flowZ,waterHeight} from '../dist/river-water.js';
+import {chaseBehind,gameCamera,ChaseTracker} from '../dist/chase-view.js';
+const scene=new THREE.Scene(),town=createTenriScenery(scene),features=town.userData.features;
+assert(town.getObjectByName('original-side-canal'),'the existing side canal is preserved');
+assert.equal(features.filter(f=>f.kind==='plaza').length,3,'all original station plaza sculptures return');
+assert(features.some(f=>f.kind==='building'&&f.x===-17&&f.z===-47&&f.floors===4),'the original broad four-storey roof building returns');
+assert(features.some(f=>f.kind==='torii'&&f.z===-90),'the original shrine gateway returns');
+assert(features.filter(f=>f.kind==='tree'&&Math.abs(f.x)===8&&f.z<=0&&f.z>-43).length>=12,'both rows of ginkgo return');
+for(const aspect of[.43,.6,.85,1.2])for(const gap of[0,9,20,36,42])for(const followers of[0,7,14]){
+ const camera=new THREE.PerspectiveCamera(47,aspect,.15,240),pose=gameCamera(0,0);camera.position.set(...pose.position);camera.lookAt(...pose.look);camera.updateMatrixWorld();
+ const position=new THREE.Vector3(0,1.65,chaseBehind(gap,followers)).project(camera);
+ assert(position.z<1&&position.z> -1&&position.y>-.9&&position.y<.9,'the rear spider stays inside the actual world viewport, above the folder');
+}
+assert(chaseBehind(5,0)<chaseBehind(20,0),'a closing gap visibly brings the spider closer to the player');
+const tracker=new ChaseTracker();const initial=tracker.update(1,30,16,0);const forward=tracker.update(1,20,12,0);assert(forward<initial);assert.equal(tracker.update(1,25,10,0),forward,'backing up cannot drag the spider backwards');assert.equal(tracker.update(1,28,8,14),forward,'a growing follower line cannot push the spider backwards');assert.equal(tracker.update(1,5,20,0,true),forward,'shelter keeps the spider in place');assert(tracker.update(1,5,10,0)<forward,'pursuit resumes towards the player');assert.equal(tracker.update(2,30,16,0),initial,'a fresh run restores the initial position');
+const s=freshJourney();assert.equal(collectAt(s,2100),14);assert.equal(s.hand.length,17,'all route cards accumulate even when the original three slots are full');assert.equal(s.pending.length,0,'no receipt or exchange dialog is required');collectAt(s,2100);assert.equal(s.hand.length,17,'revisiting a checkpoint does not duplicate its card');
+const saved=restoreJourney(JSON.parse(JSON.stringify(s)));assert.deepEqual(saved.hand,s.hand,'all stacked cards survive reload');
+const legacy=restoreJourney({...freshJourney(),version:3,pending:['leaf','snail']});assert.equal(legacy.hand.length,5);assert.equal(legacy.pending.length,0,'previous pending cards are collected automatically');
+const stacks=folderStacks(saved.hand,['snail','leaf','shade']);assert.deepEqual(stacks.map(s=>s.count),[6,6,5]);const before=s.hand.length;useCard(s,s.hand.indexOf('leaf'),-1,true);assert.equal(s.hand.length,before-1,'one use spends one copy');
+assert.equal(nextStack(['leaf','leaf','shade'],['snail','leaf','shade'],'leaf',1),2);assert.equal(drawerIntent(-70),'open');assert.equal(drawerIntent(70),'close');assert.equal(drawerIntent(-5),'tap');
+const empty=restoreJourney({...freshJourney(),hand:[]});assert.deepEqual(empty.hand,[],'an empty folder is not silently refilled');
+const river=createRiverWater(new THREE.Group());const first=Array.from(river.water.geometry.attributes.position.array),colors=Array.from(river.water.geometry.attributes.color.array);river.update(1);
+assert(first.some((v,i)=>Math.abs(v-river.water.geometry.attributes.position.array[i])>.005),'the water surface itself moves');
+assert(colors.some((v,i)=>Math.abs(v-river.water.geometry.attributes.color.array[i])>.001),'moving water has changing depth and highlights');
+assert(Math.abs(flowZ(100,1)-flowZ(100,0)-3.6)<.001,'foam has a readable downstream flow');assert.notEqual(waterHeight(0,0,0),waterHeight(0,0,1));
+console.log('PASS: restored Tenri landmarks, visible rear pursuer, automatic stacked pickups and persistence, drawer gestures and flowing water');

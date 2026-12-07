@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {VisualMotionDetector,CameraWalkingController} from '../dist/camera-walking.js';
+let seed=23;const base=Uint8Array.from({length:64*48},()=>{seed=(seed*1664525+1013904223)>>>0;return seed>>>24;});
+const frame=(shift=0,brightness=0)=>Uint8Array.from({length:64*48},(_,i)=>Math.min(255,base[Math.floor(i/64)*64+((i%64+shift)%64)]+brightness));
+let detector=new VisualMotionDetector(),steps=0;for(let t=0;t<=3000;t+=100)steps+=detector.sample(frame(),64,48,t)?1:0;assert.equal(steps,0,'a stationary textured camera view does not advance');
+detector=new VisualMotionDetector();for(let t=0;t<=3000;t+=100)assert(!detector.sample(frame(0,t%400===0?8:0),64,48,t),'exposure changes alone are not walking');
+detector=new VisualMotionDetector();steps=0;for(let t=0;t<=3000;t+=100)steps+=detector.sample(frame(t/100),64,48,t)?1:0;assert(steps>=3&&steps<=5,'sustained visual movement estimates walking steps after calibration');
+detector=new VisualMotionDetector();for(let t=0;t<=2000;t+=100)assert(!detector.sample(new Uint8Array(64*48).fill(t%255),64,48,t),'a featureless scene cannot generate fake progress');
+let stops=0,removed=0;const track={stop(){stops++;},addEventListener(){}};const stream={getTracks:()=>[track]};
+globalThis.window={isSecureContext:true,addEventListener(){},removeEventListener(){}};
+Object.defineProperty(globalThis,'navigator',{configurable:true,value:{mediaDevices:{getUserMedia:async()=>stream}}});
+globalThis.document={body:{append(){}},createElement(type){if(type==='video')return{style:{},play:async()=>{},pause(){},remove(){removed++;},readyState:0};return{width:0,height:0,getContext:()=>({})};}};
+const controller=new CameraWalkingController({onProgress(){throw Error('idle camera emitted progress');},onStatus(){}});await controller.start('camera',.7);assert(controller.active);controller.setPaused(true);controller.sample();controller.stop();assert.equal(stops,1);assert.equal(removed,1);assert.equal(controller.stream,null,'the stream is released on exit');
+let resolve;Object.defineProperty(globalThis,'navigator',{configurable:true,value:{mediaDevices:{getUserMedia:()=>new Promise(r=>resolve=r)}}});const pending=controller.start();controller.stop();resolve(stream);await assert.rejects(pending,/中止/);assert.equal(stops,2,'a late permission response is also released after cancellation');
+console.log('PASS: static/exposure rejection, visual-motion steps, blank-frame rejection, pause, stream cleanup and cancelled camera start');
